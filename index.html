@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Chami Quiz</title>
+<title>クイズ</title>
 <style>
 :root{
   --ink:#141a2e; --ink-60:#5c6484; --line:#dfe3f0;
@@ -107,6 +107,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
 .banner.sent{background:var(--ok-bg);color:var(--ok)}
 .banner.err{background:var(--ng-bg);color:var(--ng);font-weight:700;font-size:14px;text-align:left;line-height:1.6}
 
+.introText{font-size:17px;line-height:1.8;background:var(--paper);border-left:4px solid var(--brand-2);
+  border-radius:0 12px 12px 0;padding:14px 16px;margin:0 0 16px;white-space:pre-wrap;word-break:break-word}
 .note{font-size:12px;color:var(--ink-60);margin-top:14px;line-height:1.6}
 .loading{text-align:center;color:var(--ink-60);padding:40px 0;font-weight:600}
 
@@ -125,7 +127,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
     <div class="card">
       <img id="logoImg" src="" alt="" style="display:none;max-width:100%;max-height:140px;margin:0 auto 16px;border-radius:12px">
       <h1 id="appTitle">クイズ</h1>
-      <p class="sub">クラス・学籍番号・名前を入れて「はじめる」をタップしてください。</p>
+      <p class="sub">クラス・学籍番号・名前を入れてはじめてください。</p>
       <label for="cls">クラス</label>
       <input type="text" id="cls" autocomplete="off" placeholder="例）C">
       <label for="sid">学籍番号（半角）</label>
@@ -150,7 +152,22 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
     </div>
   </section>
 
-  <!-- 3. 出題 -->
+  <!-- 3. 答え方の説明 -->
+  <section class="screen" id="scr-intro">
+    <div class="card">
+      <h2 id="introSec"></h2>
+      <p class="introText" id="introText"></p>
+      <div class="stats">
+        <div class="stat"><b id="introCount">0</b><span>問題数</span></div>
+        <div class="stat"><b id="introLimit">–</b><span>1問の制限時間</span></div>
+        <div class="stat"><b id="introPass">–</b><span>合格ライン</span></div>
+      </div>
+      <button class="btn" id="btnGo">スタート</button>
+      <button class="btn quiet" id="btnIntroBack">← セクションを選び直す</button>
+    </div>
+  </section>
+
+  <!-- 4. 出題 -->
   <section class="screen" id="scr-quiz">
     <div class="card">
       <div class="qhead">
@@ -166,7 +183,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
     </div>
   </section>
 
-  <!-- 4. 結果 -->
+  <!-- 5. 結果 -->
   <section class="screen" id="scr-result">
     <div class="card">
       <h2 id="resultTitle">結果</h2>
@@ -236,13 +253,13 @@ function demo(req){
     {id:'d3', q:'I have ( ) finished my homework.', choices:['yet','already','still'], a:1, e:'肯定文の「もう」は already。', t:20}
   ];
   if (req.action === 'init') return {status:'ok', title:'クイズ（プレビュー）', countChoices:['5','10','全て'],
-    sections:[{name:'サンプル', pass:80, limit:20, count:qs.length}]};
+    sections:[{name:'サンプル', pass:80, limit:20, desc:'空所に入る最も適切なものを選びましょう。', count:qs.length}]};
   if (req.action === 'quiz'){
     var pool = qs.slice();
     if (req.ids && req.ids.length) pool = pool.filter(function(q){ return req.ids.indexOf(q.id) >= 0; });
     return {status:'ok', section:'サンプル', pass:80, autoNextSec:0, questions:pool};
   }
-  if (req.action === 'submit') return {status:'ok', demo:true};
+  if (req.action === 'submit') return {status:'error', error:'プレビューモードのため送信できません。CONFIG.gasUrl を設定してください。'};
   return {status:'ok'};
 }
 
@@ -251,10 +268,21 @@ function demo(req){
  * ========================================================================== */
 var S = {
   sid:'', name:'', cls:'', title:'クイズ', countChoices:['5','10','全て'], sections:[],
-  section:null, pass:80, questions:[], idx:0, correct:0, answered:0,
+  section:null, pass:80, questions:[], idx:0, correct:0, answered:0, pendingCount:null,
   wrongIds:[], mode:'normal', startedAt:0, elapsed:0, autoNextSec:0, passed:false,
   submissionId:'', sent:false, timer:null, deadline:0, qLimit:0, screen:'start'
 };
+
+/* gasUrl 未設定＝プレビューモード。気づかず本番運用してしまわないよう画面に警告を出す。 */
+var DEMO_MODE = !HAS_GS && !CONFIG.gasUrl;
+if (DEMO_MODE){
+  var w = document.createElement('div');
+  w.className = 'banner err';
+  w.style.margin = '0 0 14px';
+  w.textContent = '⚠ プレビューモードです（CONFIG.gasUrl が未設定）。表示されているのはサンプル問題で、結果は先生に送信されません。';
+  var card = document.querySelector('#scr-start .card');
+  card.insertBefore(w, card.firstChild);
+}
 
 var $ = function(id){ return document.getElementById(id); };
 
@@ -272,7 +300,7 @@ if (CONFIG.logoUrl){
 }
 
 function show(name){
-  ['start','select','quiz','result'].forEach(function(n){
+  ['start','select','intro','quiz','result'].forEach(function(n){
     $('scr-' + n).classList.toggle('on', n === name);
   });
   S.screen = name;
@@ -370,12 +398,33 @@ function chooseSection(sec){
     var b = document.createElement('button');
     b.className = 'btn' + (isAll ? ' ghost' : '');
     b.textContent = isAll ? ('全て（' + sec.count + '問）') : (n + '問');
-    b.onclick = function(){ startQuiz(isAll ? 'all' : n, null); };
+    b.onclick = function(){ toIntro(isAll ? 'all' : n); };
     list.appendChild(b);
   });
   $('countCard').style.display = '';
   $('countCard').scrollIntoView({behavior:'smooth', block:'nearest'});
 }
+
+/* 問題数を選んだら、答え方の説明画面を挟んでからスタートする */
+function toIntro(count){
+  S.pendingCount = count;
+  var sec = S.section;
+  $('introSec').textContent = sec.name;
+  var t = $('introText');
+  if (sec.desc){ t.textContent = sec.desc; t.style.display = ''; }
+  else { t.style.display = 'none'; }
+  $('introCount').textContent = (count === 'all' ? sec.count : count) + '問';
+  $('introLimit').textContent = sec.limit > 0 ? (sec.limit + '秒') : '無制限';
+  $('introPass').textContent = sec.pass + '%';
+  show('intro');
+}
+
+$('btnGo').onclick = function(){
+  $('btnGo').disabled = true;
+  $('btnGo').textContent = '準備中…';
+  startQuiz(S.pendingCount, null);
+};
+$('btnIntroBack').onclick = function(){ show('select'); };
 
 $('btnBackSec').onclick = function(){ $('countCard').style.display = 'none'; window.scrollTo(0,0); };
 
@@ -385,7 +434,6 @@ $('btnBackSec').onclick = function(){ $('countCard').style.display = 'none'; win
 function startQuiz(count, ids){
   var req = {action:'quiz', section:S.section.name, count:count};
   if (ids && ids.length) req.ids = ids;
-  $('countList').innerHTML = '<div class="loading">問題を準備中…</div>';
   api(req).then(function(r){
     if (r.status !== 'ok') throw new Error(r.error || '取得に失敗しました');
     if (!r.questions.length) throw new Error('出題できる問題がありません');
@@ -393,12 +441,20 @@ function startQuiz(count, ids){
     S.idx = 0; S.correct = 0; S.answered = 0; S.wrongIds = []; S.sent = false;
     S.submissionId = 'q' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
     S.startedAt = Date.now();
+    resetGoButton();
     show('quiz');
     renderQuestion();
   }).catch(function(e){
+    resetGoButton();
+    show('select');
     chooseSection(S.section);
     modal('問題を取得できませんでした。\n' + e.message);
   });
+}
+
+function resetGoButton(){
+  $('btnGo').disabled = false;
+  $('btnGo').textContent = 'スタート';
 }
 
 function renderQuestion(){
@@ -575,7 +631,7 @@ function send(){
  * ========================================================================== */
 function ping(){
   if (!S.sid) return;
-  var state = ({start:'開始前', select:'セクション選択中', quiz:(S.mode==='review'?'復習中':'回答中'), result:'結果画面'})[S.screen] || '';
+  var state = ({start:'開始前', select:'セクション選択中', intro:'説明を読んでいる', quiz:(S.mode==='review'?'復習中':'回答中'), result:'結果画面'})[S.screen] || '';
   api({action:'ping', sid:S.sid, name:S.name, cls:S.cls, section:(S.section ? S.section.name : ''),
        state:state, idx:S.idx + 1, total:S.questions.length}).catch(function(){});
 }
