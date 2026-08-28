@@ -180,6 +180,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
       <button class="dontknow" id="btnDontKnow">わからない</button>
       <div id="verdict"></div>
       <button class="btn" id="btnNext" style="display:none">次へ</button>
+      <button class="btn quiet" id="btnAbort">中断してセクション選択に戻る</button>
     </div>
   </section>
 
@@ -201,7 +202,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
 
 </div>
 
-<div id="modal"><div class="box"><p id="modalText"></p><button class="btn" id="modalOk">OK</button></div></div>
+<div id="modal"><div class="box"><p id="modalText"></p><button class="btn" id="modalOk">OK</button><button class="btn ghost" id="modalCancel" style="display:none">キャンセル</button></div></div>
 
 <script>
 /* ==========================================================================
@@ -269,7 +270,7 @@ function demo(req){
 var S = {
   sid:'', name:'', cls:'', title:'クイズ', countChoices:['5','10','全て'], sections:[],
   section:null, pass:80, questions:[], idx:0, correct:0, answered:0, pendingCount:null,
-  wrongIds:[], mode:'normal', startedAt:0, elapsed:0, autoNextSec:0, passed:false,
+  wrongIds:[], mode:'normal', startedAt:0, elapsed:0, autoNextSec:0, passed:false, pausedLeft:0,
   submissionId:'', sent:false, timer:null, deadline:0, qLimit:0, screen:'start'
 };
 
@@ -311,8 +312,22 @@ function show(name){
 function modal(text){
   return new Promise(function(resolve){
     $('modalText').textContent = text;
+    $('modalCancel').style.display = 'none';
     $('modal').classList.add('on');
+    $('modalOk').textContent = 'OK';
     $('modalOk').onclick = function(){ $('modal').classList.remove('on'); resolve(); };
+  });
+}
+
+/* サンドボックス内では標準の confirm() が使えないため自前で用意する */
+function confirmBox(text, okLabel){
+  return new Promise(function(resolve){
+    $('modalText').textContent = text;
+    $('modalOk').textContent = okLabel || 'OK';
+    $('modalCancel').style.display = '';
+    $('modal').classList.add('on');
+    $('modalOk').onclick     = function(){ $('modal').classList.remove('on'); resolve(true); };
+    $('modalCancel').onclick = function(){ $('modal').classList.remove('on'); resolve(false); };
   });
 }
 
@@ -482,13 +497,21 @@ function renderQuestion(){
 
 function startTimer(sec){
   stopTimer();
-  var bar = $('timerBar'), fill = bar.firstElementChild;
+  var bar = $('timerBar');
   bar.classList.remove('low','crit');
-  if (!sec || sec <= 0){ bar.style.visibility = 'hidden'; return; }
+  if (!sec || sec <= 0){ bar.style.visibility = 'hidden'; S.qLimit = 0; return; }
   bar.style.visibility = '';
   S.qLimit = sec * 1000;
-  S.deadline = Date.now() + S.qLimit;
-  fill.style.width = '100%';
+  runTimer(S.qLimit);
+}
+
+/** 残り時間 leftMs でタイマーを動かす（開始も再開も共通） */
+function runTimer(leftMs){
+  stopTimer();
+  if (!S.qLimit) return;
+  var bar = $('timerBar'), fill = bar.firstElementChild;
+  S.deadline = Date.now() + leftMs;
+  fill.style.width = Math.max(0, leftMs / S.qLimit * 100) + '%';
   S.timer = setInterval(function(){
     var left = S.deadline - Date.now();
     var pct = Math.max(0, left / S.qLimit * 100);
@@ -498,7 +521,20 @@ function startTimer(sec){
     if (left <= 0) answer(-1, true);
   }, 100);
 }
-function stopTimer(){ if (S.timer){ clearInterval(S.timer); S.timer = null; } }
+
+/** 中断の確認をキャンセルしたときに、残り時間から再開する */
+function restartTimer(){
+  if (!S.qLimit) return;                              // 無制限の問題
+  if ($('btnNext').style.display !== 'none') return;  // すでに解答済みなら再開しない
+  runTimer(Math.max(500, S.pausedLeft || 0));         // 最低0.5秒は残す
+}
+
+function stopTimer(){
+  if (S.timer){
+    S.pausedLeft = S.deadline - Date.now();
+    clearInterval(S.timer); S.timer = null;
+  }
+}
 
 function answer(picked, timeout){
   if ($('btnNext').style.display !== 'none') return;   // 二重タップ防止
@@ -532,6 +568,22 @@ function answer(picked, timeout){
 
 $('btnDontKnow').onclick = function(){ answer(-1); };
 $('btnNext').onclick = next;
+
+/* 中断：この回の記録は一切残さずセクション選択に戻る */
+$('btnAbort').onclick = function(){
+  stopTimer();                                   // 確認中に時間切れにならないよう先に止める
+  confirmBox('この回を中断してセクション選択に戻ります。\nここまでの回答は記録されません。', '中断する')
+    .then(function(yes){
+      if (yes){
+        S.questions = []; S.idx = 0; S.correct = 0; S.answered = 0;
+        S.wrongIds = []; S.submissionId = ''; S.mode = 'normal';
+        show('select');
+        loadSections();
+      } else {
+        restartTimer();                          // 続ける場合は残り時間からタイマー再開
+      }
+    });
+};
 
 function next(){
   if (S.idx < S.questions.length - 1){ S.idx++; renderQuestion(); }
