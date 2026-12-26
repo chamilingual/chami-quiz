@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>クイズ</title>
+<!-- iPhoneの「ホーム画面に追加」用：アイコン画像とアイコン下の名前 -->
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Chami Quiz">
 <style>
 :root{
   --ink:#141a2e; --ink-60:#5c6484; --line:#dfe3f0;
@@ -110,6 +113,19 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
 .introText{font-size:17px;line-height:1.8;background:var(--paper);border-left:4px solid var(--brand-2);
   border-radius:0 12px 12px 0;padding:14px 16px;margin:0 0 16px;white-space:pre-wrap;word-break:break-word}
 .note{font-size:12px;color:var(--ink-60);margin-top:14px;line-height:1.6}
+#brand{display:none;text-align:center;margin:4px 0 16px}
+#brand.on{display:block}
+#logoImg{display:none;max-width:100%;max-height:140px;margin:0 auto;border-radius:12px}
+.catbar{display:none;align-items:center;gap:10px;background:var(--paper);border-radius:12px;padding:8px 8px 8px 14px;
+  margin-bottom:16px;font-size:14px;font-weight:700}
+.catbar.on{display:flex}
+.catbar span{flex:1;min-width:0;overflow-wrap:anywhere}
+.catbar button{flex:none;min-height:40px;padding:8px 14px;border-radius:10px;background:#fff;border:2px solid var(--line);
+  color:var(--brand);font-size:14px;font-weight:700}
+#pendCard{margin-bottom:14px}
+.trial .btn{margin-top:0}
+#pendList{margin:0;padding:0;list-style:none;font-size:14px;font-weight:600}
+#pendList li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .loading{text-align:center;color:var(--ink-60);padding:40px 0;font-weight:600}
 
 /* --- モーダル --- */
@@ -122,11 +138,33 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
 <body>
 <div id="app">
 
-  <!-- 1. スタート -->
-  <section class="screen on" id="scr-start">
+  <!-- ロゴ・タイトル（カテゴリ画面とスタート画面で共通） -->
+  <header id="brand">
+    <img id="logoImg" src="" alt="">
+    <h1 id="appTitle">クイズ</h1>
+  </header>
+
+  <!-- まだ送っていない結果（スタート画面とセクション選択画面に出る） -->
+  <div class="card" id="pendCard" style="display:none">
+      <h2>まだ送っていない結果があります</h2>
+      <ul id="pendList"></ul>
+      <button class="btn ok" id="btnPend">先生に送る</button>
+      <div id="pendMsg"></div>
+    </div>
+
+  <!-- 0. カテゴリの選択（初回だけ。次回からは前回のカテゴリで始まる） -->
+  <section class="screen" id="scr-cat">
     <div class="card">
-      <img id="logoImg" src="" alt="" style="display:none;max-width:100%;max-height:140px;margin:0 auto 16px;border-radius:12px">
-      <h1 id="appTitle">クイズ</h1>
+      <h2>カテゴリを選ぶ</h2>
+      <div id="catList" class="loading">読み込み中…</div>
+      <p class="note">次に開いたときは、ここで選んだカテゴリから始まります。</p>
+    </div>
+  </section>
+
+  <!-- 1. スタート -->
+  <section class="screen" id="scr-start">
+    <div class="card">
+      <div class="catbar" id="startCat"><span></span><button type="button">変える</button></div>
       <p class="sub">クラス・学籍番号・名前を入れてはじめてください。</p>
       <label for="cls">クラス</label>
       <input type="text" id="cls" autocomplete="off" placeholder="例）C">
@@ -135,16 +173,24 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
       <label for="name">名前</label>
       <input type="text" id="name" autocomplete="off" placeholder="例）神田 花子">
       <button class="btn" id="btnStart">はじめる</button>
+      <button class="btn quiet" id="btnOther" style="display:none">別の人が使う（入力を消す）</button>
+      <p class="note">最後まで解いた回の結果は、不合格の回も含めて先生が確認できます。</p>
       <p class="note" id="startNote"></p>
+    </div>
+    <div class="card trial">
+      <button class="btn ghost" id="btnTrial">お試し</button>
+      <p class="note">名前を入れずに問題を解けます。結果は記録されず、先生にも送られません。</p>
     </div>
   </section>
 
   <!-- 2. セクション・問題数の選択 -->
   <section class="screen" id="scr-select">
     <div class="card">
+      <div class="catbar" id="selCat"><span></span><button type="button">変える</button></div>
       <h2>セクションを選ぶ</h2>
       <div id="secList" class="loading">読み込み中…</div>
     </div>
+    <button class="btn quiet" id="btnToStart">← 名前の入力画面に戻る</button>
     <div class="card" id="countCard" style="display:none">
       <h2 id="countTitle">問題数を選ぶ</h2>
       <div class="counts" id="countList"></div>
@@ -196,6 +242,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand-2);outline-of
         <div class="stat"><b id="resTime">0秒</b><span>所要時間</span></div>
       </div>
       <div id="resBanner"></div>
+      <div id="resErr"></div>
       <div id="resActions"></div>
     </div>
   </section>
@@ -212,7 +259,7 @@ var CONFIG = {
   // Google Sites や GitHub Pages に置くときだけ、GAS の /exec URL を貼る。
   // GAS でそのまま配信する場合は空のままでよい。
   gasUrl: 'https://script.google.com/macros/s/AKfycbwc4oPNFDo3JG6O5GN5_X_bIbQDl9Td3vl1UMPZmQexrPuOpQpD-dDxH21JxEXMTNrf/exec',
-  pingIntervalMs: 20000,   // 稼働モニタへの生存通知の間隔
+  pingIntervalMs: 45000,   // 稼働モニタへの生存通知の間隔
   // スタート画面に画像を出したいときだけ、画像の直リンクURLを貼る（空なら画像なし）
   logoUrl: 'https://chamilingual.github.io/chami-quiz/chami_quiz_logo.PNG'
 };
@@ -233,7 +280,7 @@ function api(req){
     }
     if (!CONFIG.gasUrl){ resolve(demo(req)); return; }
     var ctrl = new AbortController();
-    var timer = setTimeout(function(){ ctrl.abort(); }, 20000);
+    var timer = setTimeout(function(){ ctrl.abort(); }, 30000);
     fetch(CONFIG.gasUrl, {
       method:'POST',
       headers:{'Content-Type':'text/plain;charset=utf-8'},  // ← プリフライトを避ける
@@ -253,8 +300,8 @@ function demo(req){
     {id:'d2', q:'She is interested ( ) Japanese history.', choices:['in','on','at','for'], a:0, e:'be interested in 〜。', t:20},
     {id:'d3', q:'I have ( ) finished my homework.', choices:['yet','already','still'], a:1, e:'肯定文の「もう」は already。', t:20}
   ];
-  if (req.action === 'init') return {status:'ok', title:'クイズ（プレビュー）', countChoices:['5','10','全て'],
-    sections:[{name:'サンプル', pass:80, limit:20, desc:'空所に入る最も適切なものを選びましょう。', count:qs.length}]};
+  if (req.action === 'init') return {status:'ok', title:'クイズ（プレビュー）', countChoices:['5','10','全て'], categories:['サンプルA','サンプルB'],
+    sections:[{name:'サンプル', pass:80, limit:20, cats:[], desc:'空所に入る最も適切なものを選びましょう。', count:qs.length}]};
   if (req.action === 'quiz'){
     var pool = qs.slice();
     if (req.ids && req.ids.length) pool = pool.filter(function(q){ return req.ids.indexOf(q.id) >= 0; });
@@ -270,9 +317,29 @@ function demo(req){
 var S = {
   sid:'', name:'', cls:'', title:'クイズ', countChoices:['5','10','全て'], sections:[],
   section:null, pass:80, questions:[], idx:0, correct:0, answered:0, pendingCount:null,
-  wrongIds:[], mode:'normal', startedAt:0, elapsed:0, autoNextSec:0, passed:false, pausedLeft:0,
-  submissionId:'', sent:false, timer:null, deadline:0, qLimit:0, screen:'start'
+  wrongIds:[], mode:'normal', elapsed:0, autoNextSec:0, passed:false, pausedLeft:0,
+  categories:[], cat:null, catBack:'start', trial:false, loaded:false, autoTimer:null, segStart:0, answerMs:0, detail:[], payload:null,
+  submissionId:'', sent:false, timer:null, deadline:0, qLimit:0, screen:''
 };
+
+/* ==========================================================================
+ *  端末への保存（同じ端末・同じブラウザだけで有効。使えない環境でもアプリは動く）
+ *  保存名にページの場所を含め、同じ github.io の別アプリと混ざらないようにする
+ * ========================================================================== */
+var STORE_KEY = 'chamiquiz:' + location.pathname.replace(/index\.html$/i, '') + ':';
+var store = {
+  mem:{},
+  get:function(k){
+    try{ var v = localStorage.getItem(STORE_KEY + k); if (v !== null) return JSON.parse(v); }catch(e){}
+    return this.mem[k] === undefined ? null : this.mem[k];
+  },
+  set:function(k, v){ this.mem[k] = v; try{ localStorage.setItem(STORE_KEY + k, JSON.stringify(v)); }catch(e){} },
+  del:function(k){ delete this.mem[k]; try{ localStorage.removeItem(STORE_KEY + k); }catch(e){} }
+};
+/* 送信待ち： 'pending'＝合格したがまだ先生に送っていない結果 / 'attempts'＝挑戦記録の自動送信待ち */
+function qList(k){ var a = store.get(k); return Array.isArray(a) ? a : []; }
+function qAdd(k, item, max){ store.set(k, qList(k).concat([item]).slice(-max)); }
+function qRemove(k, id){ store.set(k, qList(k).filter(function(x){ return x.submissionId !== id; })); }
 
 /* gasUrl 未設定＝プレビューモード。気づかず本番運用してしまわないよう画面に警告を出す。 */
 var DEMO_MODE = !HAS_GS && !CONFIG.gasUrl;
@@ -281,8 +348,8 @@ if (DEMO_MODE){
   w.className = 'banner err';
   w.style.margin = '0 0 14px';
   w.textContent = '⚠ プレビューモードです（CONFIG.gasUrl が未設定）。表示されているのはサンプル問題で、結果は先生に送信されません。';
-  var card = document.querySelector('#scr-start .card');
-  card.insertBefore(w, card.firstChild);
+  var app = document.getElementById('app');
+  app.insertBefore(w, app.firstChild);
 }
 
 var $ = function(id){ return document.getElementById(id); };
@@ -301,10 +368,14 @@ if (CONFIG.logoUrl){
 }
 
 function show(name){
-  ['start','select','intro','quiz','result'].forEach(function(n){
+  ['cat','start','select','intro','quiz','result'].forEach(function(n){
     $('scr-' + n).classList.toggle('on', n === name);
   });
+  $('brand').classList.toggle('on', name === 'cat' || name === 'start');
   S.screen = name;
+  if (name === 'start'){ S.trial = false; renderStart(); }
+  if (name === 'select') renderCatBars();
+  renderPending();
   window.scrollTo(0,0);
   ping();
 }
@@ -348,52 +419,166 @@ $('btnStart').onclick = function(){
   if (!cls){ modal('クラスを入力してください。'); return; }
   if (!sid){ modal('学籍番号を入力してください。'); return; }
   if (!name){ modal('名前を入力してください。'); return; }
+  S.trial = false;
   S.cls = cls; S.sid = sid; S.name = name;
-  try{ sessionStorage.setItem('quiz_user', JSON.stringify({cls:cls, sid:sid, name:name})); }catch(e){}
-  show('select');
-  loadSections();
+  store.set('user', {cls:cls, sid:sid, name:name});
+  backToSelect();
 };
 
-(function restore(){
-  try{
-    var u = JSON.parse(sessionStorage.getItem('quiz_user') || 'null');
-    if (u){ $('cls').value = u.cls || ''; $('sid').value = u.sid || ''; $('name').value = u.name || ''; }
-  }catch(e){}
-  api({action:'init'}).then(function(r){
-    if (r.status !== 'ok') throw new Error(r.error || '読み込みに失敗しました');
-    S.title = r.title; S.sections = r.sections; S.countChoices = r.countChoices || S.countChoices;
-    $('appTitle').textContent = r.title;
-    $('logoImg').alt = r.title;
-    document.title = r.title;
-  }).catch(function(e){
-    $('startNote').textContent = '問題の読み込みに失敗しました（' + e.message + '）。通信状況を確認して画面を再読み込みしてください。';
+/* お試し：名前なしで解ける。記録・送信・稼働モニタへの通知は一切しない */
+$('btnTrial').onclick = function(){
+  bye();
+  S.trial = true; S.cls = ''; S.sid = ''; S.name = '';
+  backToSelect();
+};
+
+$('btnOther').onclick = function(){
+  var n = qList('pending').length;
+  confirmBox('入力した名前などを消して、別の人が使えるようにします。' +
+    (n ? '\n\nまだ先生に送っていない結果が' + n + '件あります。続けると、この結果も消えます。' : ''), '消す')
+  .then(function(yes){
+    if (!yes) return;
+    bye();
+    store.del('user'); store.del('pending');
+    S.cls = S.sid = S.name = '';
+    $('cls').value = $('sid').value = $('name').value = '';
+    renderStart(); renderPending();
   });
-})();
+};
+$('btnToStart').onclick = function(){ show('start'); };
+
+function renderStart(){
+  $('btnOther').style.display = store.get('user') ? '' : 'none';
+  renderCatBars();
+}
+
+/* --- 合格したのに送っていない結果 --- */
+function renderPending(){
+  var list = qList('pending');
+  var on = list.length && !S.trial && (S.screen === 'start' || S.screen === 'select');
+  $('pendCard').style.display = on ? '' : 'none';
+  $('pendList').innerHTML = list.map(function(x){
+    return '<li>' + esc(x.section) + '：' + Math.round(x.correct / x.total * 100) + '%（' + esc(x.name) + '）</li>';
+  }).join('');
+}
+$('btnPend').onclick = function(){
+  var btn = $('btnPend'), list = qList('pending');
+  btn.disabled = true; btn.textContent = '送信中…'; $('pendMsg').innerHTML = '';
+  var step = function(){
+    if (!list.length) return Promise.resolve();
+    var x = list.shift();
+    return api(x).then(function(r){ checkSubmit(r); qRemove('pending', x.submissionId); return step(); });
+  };
+  step().then(function(){ modal('先生に送信しました。'); })
+    .catch(function(e){ $('pendMsg').innerHTML = '<div class="banner err">' + esc(sendErrorText(e)) + '</div>'; })
+    .then(function(){ btn.disabled = false; btn.textContent = '先生に送る'; renderPending(); });
+};
+
+/* ==========================================================================
+ *  0. カテゴリ
+ * ========================================================================== */
+function catOk(){ return S.categories.length ? S.categories.indexOf(S.cat) >= 0 : true; }
+
+function chooseCat(c){
+  S.cat = c; store.set('cat', c);
+  if (S.catBack === 'select') backToSelect(); else show('start');
+}
+
+function renderCats(){
+  var box = $('catList');
+  box.className = ''; box.innerHTML = '';
+  S.categories.forEach(function(c){
+    var b = document.createElement('button');
+    b.className = 'sec'; b.textContent = c;
+    b.onclick = function(){ chooseCat(c); };
+    box.appendChild(b);
+  });
+}
+
+function renderCatBars(){
+  ['startCat','selCat'].forEach(function(id){
+    var el = $(id);
+    el.classList.toggle('on', S.categories.length > 1 && !!S.cat);
+    el.firstElementChild.textContent = 'カテゴリ：' + (S.cat || '');
+    el.lastElementChild.onclick = function(){ S.catBack = S.screen; renderCats(); show('cat'); };
+  });
+  $('btnToStart').textContent = S.trial ? '← お試しを終える' : '← 名前の入力画面に戻る';
+}
+
+/* ==========================================================================
+ *  問題一覧の読み込み（画面に戻るたびに裏で取り直すので、先生の追加・修正が反映される）
+ * ========================================================================== */
+var initBusy = null, initAt = 0;
+function refresh(){
+  if (initBusy) return initBusy;
+  initBusy = api({action:'init'}).then(function(r){
+    if (r.status !== 'ok') throw new Error(r.error || '読み込みに失敗しました');
+    initBusy = null; initAt = Date.now();
+    applyInit(r);
+  }).catch(function(e){ initBusy = null; loadFailed(e); });
+  return initBusy;
+}
+
+function applyInit(r){
+  var before = JSON.stringify([S.sections, S.categories, S.countChoices]);
+  S.title = r.title; S.sections = r.sections; S.categories = r.categories || [];
+  S.countChoices = r.countChoices || S.countChoices;
+  var changed = !S.loaded || before !== JSON.stringify([S.sections, S.categories, S.countChoices]);
+  S.loaded = true;
+  $('appTitle').textContent = r.title; $('logoImg').alt = r.title; document.title = r.title;
+  $('startNote').textContent = '';
+
+  if (S.categories.length === 1 && S.cat !== S.categories[0]){ S.cat = S.categories[0]; store.set('cat', S.cat); }
+  if (!S.categories.length) S.cat = null;
+  if (S.screen === 'cat'){
+    if (S.categories.length > 1){ if (changed) renderCats(); }
+    else show('start');
+  } else if ((S.screen === 'start' || S.screen === 'select') && !catOk()){
+    S.catBack = S.screen; renderCats(); show('cat');   // 前回のカテゴリがなくなった・新しく作られた
+  } else if (S.screen === 'start') renderCatBars();
+  else if (S.screen === 'select'){ renderCatBars(); if (changed) renderSections(); }
+}
+
+function loadFailed(e){
+  if (S.loaded) return;                      // すでに一覧があれば、そのまま使い続ける
+  var why = e && e.name === 'AbortError' ? '時間がかかりすぎました' : (e && e.message) || '';
+  [$('catList'), $('secList')].forEach(function(box){
+    box.className = '';
+    box.innerHTML = '<div class="banner err">問題を読み込めませんでした。通信状況を確認してください。<br>' + esc(why) + '</div>';
+    addBtn(box, 'もう一度読み込む', 'btn', function(){
+      [$('catList'), $('secList')].forEach(function(b){ b.className = 'loading'; b.textContent = '読み込み中…'; });
+      refresh();
+    });
+  });
+  $('startNote').textContent = '問題をまだ読み込めていません。通信状況を確認してください。';
+}
+
+/* 別のアプリから戻ってきたときも最新にする（ホーム画面から開くと再読み込みボタンがないため） */
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden) return;
+  if (['cat','start','select'].indexOf(S.screen) >= 0 && Date.now() - initAt > 30000) refresh();
+  ping();
+});
 
 /* ==========================================================================
  *  2. セクション・問題数
  * ========================================================================== */
 function loadSections(){
-  var box = $('secList');
   $('countCard').style.display = 'none';
-  if (S.sections.length){ renderSections(); return; }
-  box.className = 'loading'; box.textContent = '読み込み中…';
-  api({action:'init'}).then(function(r){
-    if (r.status !== 'ok') throw new Error(r.error || '読み込みに失敗しました');
-    S.sections = r.sections; S.countChoices = r.countChoices || S.countChoices;
-    renderSections();
-  }).catch(function(e){
-    box.className = '';
-    box.innerHTML = '<div class="banner err">セクションを読み込めませんでした。<br>' + esc(e.message) + '</div>';
-  });
+  if (S.loaded) renderSections();
+  else { $('secList').className = 'loading'; $('secList').textContent = '読み込み中…'; }
+  refresh();
 }
 
 function renderSections(){
   var box = $('secList');
   box.className = '';
-  if (!S.sections.length){ box.innerHTML = '<div class="banner err">公開中のセクションがありません。先生に連絡してください。</div>'; return; }
+  var list = S.sections.filter(function(s){
+    return !S.categories.length || !(s.cats && s.cats.length) || s.cats.indexOf(S.cat) >= 0;
+  });
+  if (!list.length){ box.innerHTML = '<div class="banner err">公開中のセクションがありません。先生に連絡してください。</div>'; return; }
   box.innerHTML = '';
-  S.sections.forEach(function(s){
+  list.forEach(function(s){
     var b = document.createElement('button');
     b.className = 'sec';
     b.innerHTML = '<span>' + esc(s.name) + '</span><span class="meta">' + s.count + '問<br>合格 ' + s.pass + '%</span>';
@@ -455,7 +640,7 @@ function startQuiz(count, ids){
     S.questions = r.questions; S.pass = r.pass; S.autoNextSec = r.autoNextSec || 0;
     S.idx = 0; S.correct = 0; S.answered = 0; S.wrongIds = []; S.sent = false;
     S.submissionId = 'q' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
-    S.startedAt = Date.now();
+    S.answerMs = 0; S.detail = []; S.payload = null;
     resetGoButton();
     show('quiz');
     renderQuestion();
@@ -473,6 +658,7 @@ function resetGoButton(){
 }
 
 function renderQuestion(){
+  clearTimeout(S.autoTimer);
   var q = S.questions[S.idx];
   $('qSection').textContent = S.mode === 'review' ? '復習：' + S.section.name : S.section.name;
   $('qNo').textContent = S.idx + 1;
@@ -492,7 +678,12 @@ function renderQuestion(){
   });
 
   startTimer(q.t);
-  ping();
+  S.segStart = Date.now();                       // 所要時間は回答中だけを計る（解説を読む時間は含めない）
+}
+
+/** 回答中の時間を締める */
+function closeSegment(){
+  if (S.segStart){ S.answerMs += Date.now() - S.segStart; S.segStart = 0; }
 }
 
 function startTimer(sec){
@@ -539,10 +730,12 @@ function stopTimer(){
 function answer(picked, timeout){
   if ($('btnNext').style.display !== 'none') return;   // 二重タップ防止
   stopTimer();
+  closeSegment();
   var q = S.questions[S.idx];
   var ok = (picked === q.a);
   S.answered++;
   if (ok) S.correct++; else S.wrongIds.push(q.id);
+  S.detail.push(q.id + ':' + (ok ? 'o' : timeout ? 't' : picked === -1 ? 'd' : 'x'));
 
   var btns = $('choices').children;
   for (var i = 0; i < btns.length; i++){
@@ -563,7 +756,7 @@ function answer(picked, timeout){
   var last = (S.idx === S.questions.length - 1);
   $('btnNext').textContent = last ? '結果を見る' : '次へ';
   $('btnNext').style.display = '';
-  if (ok && S.autoNextSec > 0) setTimeout(function(){ if ($('btnNext').style.display !== 'none') next(); }, S.autoNextSec * 1000);
+  if (ok && S.autoNextSec > 0) S.autoTimer = setTimeout(next, S.autoNextSec * 1000);
 }
 
 $('btnDontKnow').onclick = function(){ answer(-1); };
@@ -571,21 +764,24 @@ $('btnNext').onclick = next;
 
 /* 中断：この回の記録は一切残さずセクション選択に戻る */
 $('btnAbort').onclick = function(){
+  clearTimeout(S.autoTimer);
+  closeSegment();
   stopTimer();                                   // 確認中に時間切れにならないよう先に止める
   confirmBox('この回を中断してセクション選択に戻ります。\nここまでの回答は記録されません。', '中断する')
     .then(function(yes){
       if (yes){
         S.questions = []; S.idx = 0; S.correct = 0; S.answered = 0;
-        S.wrongIds = []; S.submissionId = ''; S.mode = 'normal';
-        show('select');
-        loadSections();
+        S.wrongIds = []; S.submissionId = ''; S.answerMs = 0; S.detail = [];
+        backToSelect();
       } else {
+        if ($('btnNext').style.display === 'none') S.segStart = Date.now();
         restartTimer();                          // 続ける場合は残り時間からタイマー再開
       }
     });
 };
 
 function next(){
+  clearTimeout(S.autoTimer);
   if (S.idx < S.questions.length - 1){ S.idx++; renderQuestion(); }
   else finish();
 }
@@ -595,7 +791,7 @@ function next(){
  * ========================================================================== */
 function finish(){
   stopTimer();
-  S.elapsed = Math.round((Date.now() - S.startedAt) / 1000);
+  S.elapsed = Math.max(1, Math.round(S.answerMs / 1000));
   var total = S.questions.length;
   var rate = total ? Math.round(S.correct / total * 1000) / 10 : 0;
   var passed = rate >= S.pass;
@@ -607,10 +803,23 @@ function finish(){
   $('resTime').textContent = fmtTime(S.elapsed);
 
   S.passed = passed;
+  $('resErr').innerHTML = '';
+  if (S.mode === 'normal' && !S.trial){
+    S.payload = {action:'submit', submissionId:S.submissionId, sid:S.sid, name:S.name, cls:S.cls, cat:S.cat || '',
+      section:S.section.name, total:total, correct:S.correct, seconds:S.elapsed, pass:S.pass, ua:navigator.userAgent};
+    if (passed) qAdd('pending', S.payload, 20);        // 送る前に閉じても消えないよう端末に残す
+    var a = JSON.parse(JSON.stringify(S.payload));
+    a.action = 'attempt'; a.detail = S.detail.join(','); delete a.ua;
+    qAdd('attempts', a, 30);
+    flushAttempts();
+  }
   var banner = $('resBanner');
   if (S.mode === 'review')  banner.innerHTML = '<div class="banner pass">復習モードの結果は先生に送信されません。</div>';
   else if (passed)          banner.innerHTML = '<div class="banner pass">合格ライン ' + S.pass + '% をクリア！</div>';
   else                      banner.innerHTML = '<div class="banner fail">合格ラインは ' + S.pass + '%。あと少し！</div>';
+
+  if (S.trial && S.mode === 'normal')
+    banner.innerHTML += '<p class="note">お試しの結果は記録されず、先生にも送られません。</p>';
 
   renderResultActions();
   show('result');
@@ -624,6 +833,12 @@ function renderResultActions(){
   if (S.mode === 'review'){
     addBtn(acts, 'セクションを選ぶ', 'btn', backToSelect);
     if (S.wrongIds.length) addBtn(acts, 'まだ間違えた問題をもう一度（' + S.wrongIds.length + '問）', 'btn ghost', function(){ startReview(S.wrongIds.slice()); });
+    return;
+  }
+  if (S.trial){
+    addBtn(acts, S.passed ? 'セクションを選ぶ' : '再チャレンジしよう！', 'btn', backToSelect);
+    if (S.wrongIds.length) addBtn(acts, reviewLabel, 'btn ghost', function(){ startReview(S.wrongIds.slice()); });
+    addBtn(acts, 'お試しを終えて、名前を入力する', 'btn quiet', function(){ show('start'); });
     return;
   }
   if (S.passed && !S.sent){
@@ -649,53 +864,83 @@ function startReview(ids){
   startQuiz('all', ids);
 }
 
-function send(){
-  var actions = $('resActions');
-  var btn = actions.firstElementChild;
-  Array.prototype.forEach.call(actions.children, function(b){ b.disabled = true; });
-  btn.textContent = '送信中…';
-  var err = actions.parentNode.querySelector('.banner.err');
-  if (err) err.remove();
+function checkSubmit(r){
+  if (r.status !== 'ok') throw new Error(r.error === 'busy' ? '今アクセスが集中しています。' : (r.error || '送信に失敗しました。'));
+}
+function sendErrorText(e){
+  var why = !e || e.name === 'AbortError' || e.name === 'TypeError' ? '' : e.message + ' ';
+  return 'まだ送信できていません。' + why + '通信状況を確認して、少し待ってからもう一度押してください（二重に記録されることはありません）。';
+}
 
-  api({
-    action:'submit',
-    submissionId:S.submissionId,
-    sid:S.sid, name:S.name, cls:S.cls, section:S.section.name,
-    total:S.questions.length, correct:S.correct, seconds:S.elapsed, pass:S.pass,
-    ua:navigator.userAgent
-  }).then(function(r){
-    if (r.status !== 'ok') throw new Error(r.error === 'busy'
-      ? '今アクセスが集中しています。少し待ってからもう一度送ってください。' : (r.error || '送信に失敗しました'));
+function send(){
+  var actions = $('resActions'), x = S.payload;
+  Array.prototype.forEach.call(actions.children, function(b){ b.disabled = true; });
+  actions.firstElementChild.textContent = '送信中…';
+  $('resErr').innerHTML = '';
+
+  api(x).then(function(r){
+    checkSubmit(r);
+    qRemove('pending', x.submissionId);
     S.sent = true;
     $('resBanner').innerHTML = '<div class="banner sent">✓ 先生に送信しました' + (r.duplicate ? '（送信済み）' : '') + '</div>';
     renderResultActions();
   }).catch(function(e){
     renderResultActions();
-    var d = document.createElement('div');
-    d.className = 'banner err';
-    d.textContent = 'まだ送信できていません。' + e.message + ' 通信状況を確認して、もう一度「結果を先生に送る」を押してください（二重に記録されることはありません）。';
-    actions.parentNode.insertBefore(d, actions);
+    $('resErr').innerHTML = '<div class="banner err">' + esc(sendErrorText(e)) + ' 結果はこの端末に残っているので、あとで最初の画面からも送れます。</div>';
   });
+}
+
+/* 挑戦記録の自動送信。失敗しても学生の邪魔はせず、次の機会に送り直す */
+var flushing = false;
+function flushAttempts(){
+  if (flushing || DEMO_MODE) return;
+  var x = qList('attempts')[0];
+  if (!x) return;
+  flushing = true;
+  api(x).then(function(r){
+    flushing = false;
+    if (r.status !== 'ok') return;
+    qRemove('attempts', x.submissionId);
+    flushAttempts();
+  }).catch(function(){ flushing = false; });
 }
 
 /* ==========================================================================
  *  稼働モニタへの生存通知
  * ========================================================================== */
+var pingAt = 0, pingTimer = null;
 function ping(){
-  if (!S.sid) return;
-  var state = ({start:'開始前', select:'セクション選択中', intro:'説明を読んでいる', quiz:(S.mode==='review'?'復習中':'回答中'), result:'結果画面'})[S.screen] || '';
+  if (!S.sid || S.trial || document.hidden) return;
+  var wait = pingAt + 10000 - Date.now();                 // 続けざまの通知は10秒に1回にまとめる
+  if (wait > 0){ if (!pingTimer) pingTimer = setTimeout(function(){ pingTimer = null; ping(); }, wait); return; }
+  pingAt = Date.now();
+  var state = ({cat:'カテゴリ選択中', start:'開始前', select:'セクション選択中', intro:'説明を読んでいる',
+    quiz:(S.mode==='review'?'復習中':'回答中'), result:'結果画面'})[S.screen] || '';
+  var inQuiz = S.screen === 'quiz';
   api({action:'ping', sid:S.sid, name:S.name, cls:S.cls, section:(S.section ? S.section.name : ''),
-       state:state, idx:S.idx + 1, total:S.questions.length}).catch(function(){});
+       state:state, idx:inQuiz ? S.idx + 1 : 0, total:inQuiz ? S.questions.length : 0}).catch(function(){});
 }
 setInterval(ping, CONFIG.pingIntervalMs);
-window.addEventListener('pagehide', function(){
-  if (!S.sid) return;
+function bye(){
+  if (!S.sid || S.trial) return;
   try{
-    if (CONFIG.gasUrl && navigator.sendBeacon){
+    if (CONFIG.gasUrl && navigator.sendBeacon)
       navigator.sendBeacon(CONFIG.gasUrl, new Blob([JSON.stringify({action:'bye', sid:S.sid})], {type:'text/plain;charset=utf-8'}));
-    }
   }catch(e){}
-});
+}
+window.addEventListener('pagehide', bye);
+
+/* ==========================================================================
+ *  起動：前回のカテゴリがあればその次の画面から始める
+ * ========================================================================== */
+(function boot(){
+  var u = store.get('user');
+  if (u){ $('cls').value = u.cls || ''; $('sid').value = u.sid || ''; $('name').value = u.name || ''; }
+  S.cat = store.get('cat');
+  show(S.cat ? 'start' : 'cat');
+  refresh();
+  flushAttempts();
+})();
 
 /* ========================================================================== */
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
